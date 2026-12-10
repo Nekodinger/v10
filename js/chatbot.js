@@ -9,6 +9,15 @@
    tidak membocorkan jawabannya.
    Jika AI tidak tersedia (server belum dikonfigurasi / offline), dipakai
    skrip tanya-jawab lokal berbasis kata kunci sebagai cadangan.
+
+   V12 (Des 2026):
+   - Jawaban tutor dirender sebagai Markdown ringan (tebal, miring, daftar,
+     judul kecil, kode) supaya tidak ada lagi tanda * atau # yang tampil
+     mentah. Rumus $...$, \(...\), \[...\], $$...$$ dilindungi dulu sehingga
+     tetap dirender MathJax seperti sebelumnya.
+   - Preview simulasi Makerspace disisipi skrip kecil yang merapikan sisa
+     markdown (**tebal**, *miring*, # judul) di teks simulasi, termasuk teks
+     yang digambar di canvas.
    ============================================================ */
 
 window.Chatbot = (function () {
@@ -57,7 +66,7 @@ window.Chatbot = (function () {
   // Teks soal Latihan Soal topik ini + soal Kuis dari guru yang sedang aktif
   // (kalau ada) - dikirim ke tutor AI supaya tutor tahu soal MANA yang tidak
   // boleh langsung dijawab (lihat aturan "SOAL ASESMEN TERLINDUNGI" di system
-  // prompt, apps-script/Code.gs) - siswa tetap boleh berdiskusi/menghitung
+  // prompt, lib/prompts.js) - siswa tetap boleh berdiskusi/menghitung
   // untuk soal fisika lain di luar daftar ini.
   function buildRestrictedQuestions() {
     const qs = [];
@@ -128,8 +137,92 @@ window.Chatbot = (function () {
     askTutor(text, token);
   }
 
+  // ---- Markdown ringan -> HTML rapi (rumus tetap utuh untuk MathJax) ----
+  // Urutan: (1) amankan blok kode, kode inline, dan rumus ke "slot", (2) escape
+  // HTML sisanya, (3) susun blok (paragraf, daftar, judul kecil, kutipan),
+  // (4) format inline (tebal, miring, coret), (5) kembalikan slot.
+  const MATH_RE = /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]+?\$/g;
+
+  function formatInline(s) {
+    s = s.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/(^|[^\w])__(?=\S)([^_]*?\S)__(?!\w)/g, "$1<strong>$2</strong>");
+    s = s.replace(/(^|[^\w*])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?![\w*])/g, "$1<em>$2</em>");
+    s = s.replace(/(^|[^\w])_([^\s_](?:[^_\n]*?[^\s_])?)_(?!\w)/g, "$1<em>$2</em>");
+    s = s.replace(/~~(?=\S)([^~]*?\S)~~/g, "<del>$1</del>");
+    // Penanda tebal yang belum berpasangan (mis. saat teks masih mengalir)
+    // tidak ditampilkan.
+    s = s.replace(/\*\*/g, "");
+    return s;
+  }
+
+  function renderRich(text) {
+    const slots = [];
+    const keep = html => { slots.push(html); return "" + (slots.length - 1) + ""; };
+    let src = String(text || "").replace(/\r\n?/g, "\n");
+    src = src.replace(/```[\w-]*\n?([\s\S]*?)(?:```|$)/g, (m, code) => keep('<pre class="tutor-code"><code>' + escapeHTML(code.replace(/\n$/, "")) + "</code></pre>"));
+    src = src.replace(/`([^`\n]+)`/g, (m, code) => keep("<code>" + escapeHTML(code) + "</code>"));
+    src = src.replace(MATH_RE, m => keep(escapeHTML(m)));
+    src = escapeHTML(src);
+
+    const out = [];
+    let para = [];
+    let list = null; // { tag: "ul"|"ol", items: [], start }
+    const flushPara = () => {
+      if (para.length) out.push("<p>" + para.map(formatInline).join("<br>") + "</p>");
+      para = [];
+    };
+    const flushList = () => {
+      if (list) {
+        const start = list.tag === "ol" && list.start > 1 ? ' start="' + list.start + '"' : "";
+        out.push("<" + list.tag + start + ">" + list.items.map(it => "<li>" + formatInline(it) + "</li>").join("") + "</" + list.tag + ">");
+      }
+      list = null;
+    };
+    const flushAll = () => { flushPara(); flushList(); };
+
+    src.split("\n").forEach(line => {
+      let m;
+      if (!line.trim()) { flushAll(); return; }
+      if (/^\s*\d+\s*$/.test(line) && /^<pre/.test(slots[+line.replace(/\D/g, "")] || "")) {
+        flushAll(); out.push(line.trim()); return;
+      }
+      if ((m = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/))) {
+        flushAll();
+        const tag = m[1].length <= 2 ? "h4" : "h5";
+        out.push("<" + tag + ">" + formatInline(m[2]) + "</" + tag + ">");
+        return;
+      }
+      if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) { flushAll(); out.push("<hr>"); return; }
+      if ((m = line.match(/^\s*[-*•]\s+(.+)$/))) {
+        flushPara();
+        if (!list || list.tag !== "ul") { flushList(); list = { tag: "ul", items: [] }; }
+        list.items.push(m[1]);
+        return;
+      }
+      if ((m = line.match(/^\s*(\d{1,3})[.)]\s+(.+)$/))) {
+        flushPara();
+        if (!list || list.tag !== "ol") { flushList(); list = { tag: "ol", items: [], start: parseInt(m[1], 10) || 1 }; }
+        list.items.push(m[2]);
+        return;
+      }
+      if ((m = line.match(/^\s*&gt;\s?(.*)$/))) {
+        flushAll();
+        out.push("<blockquote>" + formatInline(m[1]) + "</blockquote>");
+        return;
+      }
+      // Baris lanjutan yang menjorok di bawah butir daftar ikut ke butir itu.
+      if (list && /^\s{2,}\S/.test(line)) { list.items[list.items.length - 1] += "<br>" + line.trim(); return; }
+      flushList();
+      para.push(line.trim());
+    });
+    flushAll();
+
+    return out.join("").replace(/(\d+)/g, (m, i) => slots[+i] || "");
+  }
+
   function renderReply(el, text) {
-    el.innerHTML = escapeHTML(text).replace(/\n/g, "<br>");
+    el.classList.add("tutor-md");
+    el.innerHTML = renderRich(text);
     const wrap = document.getElementById("chatbot-messages");
     wrap.scrollTop = wrap.scrollHeight;
   }
@@ -170,7 +263,13 @@ window.Chatbot = (function () {
         if (history.length > 24) history = history.slice(-24);
         finish();
       },
-      onTimeout: () => { if (reply) renderReply(el, reply + "\n\n" + t("chatbot.truncated")); else el.innerHTML = t("chatbot.emptyreply"); finish(); },
+      onTimeout: () => {
+        if (reply) {
+          renderReply(el, reply + "\n\n" + t("chatbot.truncated"));
+          if (window.MathJax && window.MathJax.typesetPromise) window.MathJax.typesetPromise([el]).catch(() => {});
+        } else el.innerHTML = t("chatbot.emptyreply");
+        finish();
+      },
       onError: (msg, status) => {
         if (myEpoch !== epoch) return finish();
         if (status === 503) aiUnavailable = true;
@@ -256,6 +355,157 @@ window.Chatbot = (function () {
       if (wrap.children.length === 0) {
         appendMessage("bot", escapeHTML(trContent(currentKB().greeting)));
       }
-    }
+    },
+
+    // Dipakai untuk pengujian/fitur lain yang ingin merender teks AI yang sama.
+    renderRich: renderRich
   };
+})();
+
+/* ---- Gaya tampilan jawaban tutor (disisipkan sekali) ---- */
+(function () {
+  if (document.getElementById("tutor-md-style")) return;
+  const css = [
+    ".chatbot-msg.tutor-md{line-height:1.55}",
+    ".chatbot-msg.tutor-md p{margin:0 0 .55em}",
+    ".chatbot-msg.tutor-md>*:last-child{margin-bottom:0}",
+    ".chatbot-msg.tutor-md ul,.chatbot-msg.tutor-md ol{margin:.15em 0 .6em;padding-left:1.3em}",
+    ".chatbot-msg.tutor-md li{margin:.2em 0}",
+    ".chatbot-msg.tutor-md li::marker{color:#525FE1;font-weight:700}",
+    ".chatbot-msg.tutor-md h4,.chatbot-msg.tutor-md h5{font-size:1em;font-weight:700;margin:.7em 0 .3em;line-height:1.35}",
+    ".chatbot-msg.tutor-md h4:first-child,.chatbot-msg.tutor-md h5:first-child{margin-top:0}",
+    ".chatbot-msg.tutor-md strong{font-weight:700}",
+    ".chatbot-msg.tutor-md code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:.88em;background:rgba(82,95,225,.09);padding:.05em .35em;border-radius:4px}",
+    ".chatbot-msg.tutor-md pre.tutor-code{background:rgba(82,95,225,.07);padding:.6em .75em;border-radius:8px;overflow-x:auto;margin:.3em 0 .6em}",
+    ".chatbot-msg.tutor-md pre.tutor-code code{background:none;padding:0}",
+    ".chatbot-msg.tutor-md blockquote{margin:.3em 0 .6em;padding:.15em .75em;border-left:3px solid #525FE1;background:rgba(82,95,225,.05);border-radius:0 6px 6px 0}",
+    ".chatbot-msg.tutor-md hr{border:0;border-top:1px solid rgba(0,0,0,.12);margin:.6em 0}",
+    ".chatbot-msg.tutor-md mjx-container[display=true]{margin:.5em 0!important;max-width:100%;overflow-x:auto;overflow-y:hidden}"
+  ].join("\n");
+  const style = document.createElement("style");
+  style.id = "tutor-md-style";
+  style.textContent = css;
+  document.head.appendChild(style);
+})();
+
+/* ---- Makerspace: rapikan sisa markdown di dalam simulasi buatan AI ----
+   Skrip kecil disisipkan ke srcdoc iframe preview (TIDAK mengubah kode yang
+   ditampilkan di "Lihat Kode" atau yang diunduh siswa). Skrip ini:
+   - mengubah **tebal** / __tebal__ menjadi <strong> dan *miring* menjadi <em>
+     pada teks halaman (bukan di dalam <script>, <style>, <code>, <pre>, input);
+   - membuang tanda # di awal judul yang tertulis sebagai teks;
+   - membuang tanda ** dan __ dari teks yang digambar di canvas atau SVG. */
+(function () {
+  const MARK = "data-emergent-fix";
+
+  function simTextFix() {
+    var BOLD = /\*\*([^*\n]+?)\*\*|__([^_\n]+?)__/;
+    var ITALIC = /(^|[^\w*])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?![\w*])/;
+    var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, CODE: 1, PRE: 1, NOSCRIPT: 1, INPUT: 1, SELECT: 1, OPTION: 1 };
+    function strip(s) { return s.replace(/\*\*|__/g, "").replace(/^\s*#{1,6}\s+/, ""); }
+    try {
+      ["fillText", "strokeText"].forEach(function (fn) {
+        var proto = window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype;
+        if (!proto || !proto[fn]) return;
+        var orig = proto[fn];
+        proto[fn] = function (text) {
+          var args = Array.prototype.slice.call(arguments);
+          if (typeof args[0] === "string") args[0] = strip(args[0]);
+          return orig.apply(this, args);
+        };
+      });
+    } catch (e) { /* abaikan */ }
+    function skipped(node) {
+      for (var p = node.parentNode; p && p.nodeType === 1; p = p.parentNode) {
+        if (SKIP[p.nodeName] || p.isContentEditable) return true;
+      }
+      return false;
+    }
+    function inSvg(node) {
+      var p = node.parentNode;
+      return !!(p && p.namespaceURI === "http://www.w3.org/2000/svg");
+    }
+    function toFragment(text) {
+      var frag = document.createDocumentFragment();
+      var rest = text.replace(/^\s*#{1,6}\s+/, "");
+      while (rest) {
+        var mb = BOLD.exec(rest), mi = ITALIC.exec(rest);
+        var bi = mb ? mb.index : Infinity;
+        var ii = mi ? mi.index + mi[1].length : Infinity;
+        if (bi === Infinity && ii === Infinity) { frag.appendChild(document.createTextNode(rest)); break; }
+        if (bi <= ii) {
+          if (bi > 0) frag.appendChild(document.createTextNode(rest.slice(0, bi)));
+          var b = document.createElement("strong");
+          b.textContent = mb[1] || mb[2];
+          frag.appendChild(b);
+          rest = rest.slice(bi + mb[0].length);
+        } else {
+          if (ii > 0) frag.appendChild(document.createTextNode(rest.slice(0, ii)));
+          var em = document.createElement("em");
+          em.textContent = mi[2];
+          frag.appendChild(em);
+          rest = rest.slice(mi.index + mi[0].length);
+        }
+      }
+      return frag;
+    }
+    function fix(root) {
+      if (!root || !document.body) return;
+      var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+      var todo = [], n;
+      while ((n = walker.nextNode())) {
+        var v = n.nodeValue;
+        if (!v || (v.indexOf("*") === -1 && v.indexOf("__") === -1 && !/^\s*#{1,6}\s/.test(v))) continue;
+        if (skipped(n)) continue;
+        todo.push(n);
+      }
+      todo.forEach(function (node) {
+        var v = node.nodeValue;
+        if (inSvg(node)) { var s = strip(v); if (s !== v) node.nodeValue = s; return; }
+        if (!BOLD.test(v) && !ITALIC.test(v) && !/^\s*#{1,6}\s/.test(v)) return;
+        node.parentNode.replaceChild(toFragment(v), node);
+      });
+    }
+    var queued = false;
+    function schedule() {
+      if (queued) return;
+      queued = true;
+      (window.requestAnimationFrame || setTimeout)(function () { queued = false; fix(document.body); });
+    }
+    function start() {
+      fix(document.body);
+      if (window.MutationObserver && document.body) {
+        new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, characterData: true });
+      }
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+    else start();
+  }
+
+  const FIX_TAG = "<script " + MARK + ">(" + simTextFix.toString() + ")();<\/script>";
+
+  function injectSimFix(html) {
+    if (!html || html.indexOf(MARK) !== -1) return html;
+    const head = html.match(/<head[^>]*>/i);
+    if (head) return html.replace(head[0], head[0] + FIX_TAG);
+    const doctype = html.match(/<!doctype[^>]*>/i);
+    if (doctype) return html.replace(doctype[0], doctype[0] + FIX_TAG);
+    return FIX_TAG + html;
+  }
+
+  function watchFrame() {
+    const frame = document.getElementById("preview-frame");
+    if (!frame || !window.MutationObserver) return;
+    const patch = () => {
+      const html = frame.getAttribute("srcdoc");
+      if (!html || html.indexOf(MARK) !== -1) return;
+      frame.setAttribute("srcdoc", injectSimFix(html));
+    };
+    new MutationObserver(patch).observe(frame, { attributes: true, attributeFilter: ["srcdoc"] });
+    patch();
+  }
+
+  window.EmergentSimFix = { inject: injectSimFix };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchFrame);
+  else watchFrame();
 })();
