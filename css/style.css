@@ -1367,3 +1367,30 @@ body.plan-open { overflow: hidden; }
 .present-code-card small { display: block; font-size: clamp(12px, 1.4vw, 20px); font-size: 3.4cqh; color: var(--muted); }
 .present-code-card.is-empty small { font-size: 4.4cqh; color: var(--navy); max-width: 32ch; }
 #pane-present .deck-viewer:fullscreen .deck-toolbar { padding: 8px 12px; }
+
+/* ---------- Umpan balik terarah: rujukan materi (js/study-refs.js) ---------- */
+.confirm-feedback .fb-head { font-weight: 700; }
+.confirm-feedback .fb-hint { font-weight: 500; }
+.study-refs, .study-checks { margin: 10px 0 0; padding: 10px 12px; background: var(--indigo-mist); border: 1px solid var(--indigo-soft); border-radius: 10px; color: var(--body); font-weight: 400; }
+.study-refs-title { display: block; font-size: .82rem; font-weight: 700; letter-spacing: .02em; color: var(--navy); margin: 0 0 6px; }
+.study-refs ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.study-checks ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: .9rem; }
+.study-ref-link { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; text-align: left; font: inherit; font-size: .9rem; color: var(--indigo-ink); background: var(--white); border: 1px solid var(--indigo-soft); border-radius: 8px; padding: 6px 10px; cursor: pointer; max-width: 100%; }
+.study-ref-link:hover, .study-ref-link:focus-visible { border-color: var(--indigo); background: var(--indigo-soft); outline: none; }
+.study-ref-link .sr-where { font-weight: 700; }
+.study-ref-link.inline { padding: 1px 8px; font-size: .8rem; }
+.sr-syl { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .75rem; color: var(--muted); }
+.study-flash { animation: studyFlash 1.6s ease-out; }
+@keyframes studyFlash { 0% { box-shadow: 0 0 0 4px var(--sun); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.study-result-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.study-result-table th, .study-result-table td { border-bottom: 1px solid var(--line); padding: 8px 6px; vertical-align: top; text-align: left; }
+.study-result-table .sr-score { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sr-row .sr-status { font-weight: 600; }
+.sr-row.full .sr-status { color: var(--ok); }
+.sr-row.review .sr-status { color: var(--coral-ink); }
+.sr-row.pending .sr-status { color: var(--muted); }
+.latihan-showsol { margin-left: 8px; }
+@media (max-width: 560px) {
+  .study-result-table th:nth-child(2), .study-result-table td:nth-child(2) { width: 64px; }
+  .latihan-showsol { margin: 8px 0 0; }
+}
