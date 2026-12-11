@@ -320,7 +320,19 @@ function openConfirmModal(opts) {
         const isRight = parseInt(checked.value, 10) === q.correct;
         if (isRight) correctCount++;
         feedback.hidden = false;
-        feedback.textContent = isRight ? t("confirm.correct") : (trContent(q.explanation) || t("confirm.wrong"));
+        // Revisi pasca-sidang (Penguji 2): jawaban salah TIDAK lagi menampilkan
+        // pembahasan (yang membocorkan kunci), tetapi petunjuk letak kekeliruan
+        // untuk opsi yang dipilih + tautan ke slide/subbab yang perlu dipelajari
+        // ulang (js/study-refs.js). Pembahasan tampil setelah jawaban benar.
+        const pickedIdx = parseInt(checked.value, 10);
+        const origIdx = Array.isArray(q._order) ? q._order[pickedIdx] : pickedIdx;
+        if (isRight) {
+          feedback.textContent = t("confirm.correct") + (q.explanation ? " " + trContent(q.explanation) : "");
+        } else if (window.StudyRefs && (q.hints || q.refs)) {
+          feedback.innerHTML = StudyRefs.wrongFeedbackHTML(currentTopic.id, q, origIdx);
+        } else {
+          feedback.textContent = t("confirm.wrong");
+        }
         feedback.className = "confirm-feedback small " + (isRight ? "ok" : "warn");
       });
       if (!answeredAll) {
@@ -1593,6 +1605,7 @@ function renderLatihan() {
             <div>${trContent(q.question)}</div>
             ${optionsHTML}
             <button type="button" class="reveal-btn" data-latihan-check="${i}">${t("latihan.checkbtn")}</button>
+            <button type="button" class="btn btn-ghost btn-small latihan-showsol" data-latihan-showsol="${i}" hidden>${getLang() === "en" ? "Show worked solution" : "Lihat pembahasan"}</button>
             <p class="confirm-feedback small latihan-fb" data-fb="${i}" hidden></p>
             <div class="solution" data-sol="${i}"><strong>${t("question.solution")}</strong><br>${trContent(q.solution)}</div>
           </div>`;
@@ -1602,7 +1615,7 @@ function renderLatihan() {
           <div class="q-title">${t("question.label", { n: i + 1 })}</div>
           <div>${trContent(q.question)}</div>
           <button type="button" class="reveal-btn" data-latihan-reveal="${i}">${t("question.reveal")}</button>
-          <div class="solution"><strong>${t("question.solution")}</strong><br>${trContent(q.solution)}</div>
+          <div class="solution"><strong>${t("question.solution")}</strong><br>${trContent(q.solution)}${window.StudyRefs ? StudyRefs.checksHTML(currentTopic.id, q) + StudyRefs.refsHTML(currentTopic.id, q.refs, { title: getLang() === "en" ? "Related material:" : "Materi terkait:" }) : ""}</div>
         </div>`;
     }).join("");
     wireLatihanChecks(panel, currentTopic.latihan);
@@ -1626,6 +1639,23 @@ function wireLatihanChecks(panel, latihan) {
       if (sol.classList.contains("show")) recordEvent("latihan", "q" + (parseInt(btn.dataset.latihanReveal, 10) + 1), { revealed: true });
     });
   });
+  panel.querySelectorAll("[data-latihan-showsol]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const idx = parseInt(btn.dataset.latihanShowsol, 10);
+      const q = latihan[idx];
+      const card = btn.closest(".question-card");
+      card.querySelectorAll(".latihan-options li").forEach((li, oi) => {
+        if (oi === q.correct && !li.querySelector(".opt-correct-tag")) {
+          li.classList.add("opt-correct");
+          (li.querySelector("label") || li).insertAdjacentHTML("beforeend", ` <span class="muted opt-correct-tag">${t("answer.correct")}</span>`);
+        }
+      });
+      card.querySelector(`.solution[data-sol="${idx}"]`).classList.add("show");
+      btn.hidden = true;
+      recordEvent("latihan", "q" + (idx + 1), { revealed: true });
+      if (window.MathJax && window.MathJax.typesetPromise) window.MathJax.typesetPromise([card]).catch(() => {});
+    });
+  });
   panel.querySelectorAll("[data-latihan-check]").forEach(btn => {
     const idx = parseInt(btn.dataset.latihanCheck, 10);
     const q = latihan[idx];
@@ -1642,6 +1672,27 @@ function wireLatihanChecks(panel, latihan) {
       }
       const pv = parseInt(picked.value, 10);
       const ok = pv === q.correct;
+      // Revisi pasca-sidang (Penguji 2): jawaban salah -> petunjuk untuk opsi
+      // yang dipilih + tautan slide yang perlu dipelajari ulang. Kunci dan
+      // pembahasan tidak langsung dibuka; siswa boleh mencoba lagi atau
+      // menekan "Lihat pembahasan" bila sudah buntu.
+      if (!ok && window.StudyRefs && (q.hints || q.refs)) {
+        card.querySelectorAll(".latihan-options li").forEach((li, oi) => {
+          li.classList.remove("opt-correct", "opt-wrong");
+          const old = li.querySelector(".opt-correct-tag");
+          if (old) old.remove();
+          if (oi === pv) li.classList.add("opt-wrong");
+        });
+        fb.hidden = false;
+        fb.className = "confirm-feedback small warn latihan-fb";
+        fb.innerHTML = StudyRefs.wrongFeedbackHTML(currentTopic.id, q, pv);
+        const showBtn = card.querySelector(`[data-latihan-showsol="${idx}"]`);
+        if (showBtn) showBtn.hidden = false;
+        recordEvent("latihan", "q" + (idx + 1), { picked: String.fromCharCode(65 + pv), correct: false }, 0);
+        return;
+      }
+      const showBtn = card.querySelector(`[data-latihan-showsol="${idx}"]`);
+      if (showBtn) showBtn.hidden = true;
       card.querySelectorAll(".latihan-options li").forEach((li, oi) => {
         li.classList.remove("opt-correct", "opt-wrong");
         const old = li.querySelector(".opt-correct-tag");
