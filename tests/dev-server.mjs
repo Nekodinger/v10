@@ -73,7 +73,7 @@ const mock = http.createServer((req, res) => {
     if (req.headers["x-api-key"] !== "test-key") { res.writeHead(401); return res.end(JSON.stringify({ error: { type: "authentication_error", message: "bad key" } })); }
     const lastUser = (body.messages || []).slice(-1)[0];
     const userText = typeof lastUser?.content === "string" ? lastUser.content : "";
-    const isSim = /opus/.test(body.model || "");
+    const isSim = /opus|sonnet/.test(body.model || "");
     let text;
     if (/JSON/.test(userText) && /flagged/.test(userText)) text = JSON.stringify({ flagged: false, feedback: "Data terlihat wajar: F naik linear terhadap I." });
     else if (/array JSON|JSON array/.test(userText)) text = JSON.stringify([

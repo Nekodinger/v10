@@ -164,6 +164,10 @@ await step("Materi gate: fail keeps modal open, pass unlocks Eksperimen", async 
   for (let i = 0; i < n; i++) await pg.check(`#confirm-modal input[name="cq-${i}"][value="${(corr[i] + 1) % 4}"]`);
   await pg.click("#confirm-modal-submit-btn");
   assert.ok(await pg.isVisible("#confirm-modal"), "modal stays open on fail");
+  // Revisi pasca-sidang: jawaban salah memberi petunjuk + rujukan slide, tanpa membocorkan pembahasan
+  const fbText = await pg.locator("#confirm-modal .confirm-feedback").first().textContent();
+  assert.match(fbText, /Belum tepat/); assert.match(fbText, /9702 §20\.[1-5]/);
+  assert.ok(await pg.locator("#confirm-modal .study-ref-link").count() >= 5, "every wrong answer links to the material");
   for (let i = 0; i < n; i++) await pg.check(`#confirm-modal input[name="cq-${i}"][value="${corr[i]}"]`);
   await pg.click("#confirm-modal-submit-btn");
   await pg.waitForSelector("#panel-eksperimen.active .lkpd");
@@ -274,6 +278,27 @@ await step("Latihan answers are recorded", async () => {
   await pg.locator("#panel-latihan input[type=radio]").first().check();
   await pg.locator("[data-latihan-check]").first().click();
   await pg.waitForSelector(".latihan-fb:not([hidden])");
+  // Revisi pasca-sidang: soal 2 dijawab salah -> petunjuk + tautan ke slide Fleming, kunci belum dibuka
+  const card2 = pg.locator("#panel-latihan .question-card").nth(1);
+  await card2.locator('input[type=radio][value="1"]').check();
+  await card2.locator("[data-latihan-check]").click();
+  const fb2 = await card2.locator(".latihan-fb").textContent();
+  assert.match(fb2, /Belum tepat/); assert.match(fb2, /tangan kiri Fleming/); assert.match(fb2, /9702 §20\.2/);
+  assert.equal(await card2.locator(".opt-correct").count(), 0, "correct option not revealed after a wrong try");
+  assert.ok(!(await card2.locator(".solution").evaluate(el => el.classList.contains("show"))), "worked solution stays hidden");
+  await pg.screenshot({ path: path.join(SHOTS, "30-latihan-feedback.png") });
+  await card2.locator(".study-ref-link").first().click();
+  await pg.waitForSelector("#panel-materi.active");
+  await pg.waitForFunction(() => (document.querySelector("#materi-slides .deck-counter") || {}).textContent === "13 / 31", null, { timeout: 4000 });
+  await pg.click('.tab-btn[data-tab="latihan"]');
+  await card2.locator('input[type=radio][value="0"]').check();
+  await card2.locator("[data-latihan-check]").click();
+  assert.match(await card2.locator(".latihan-fb").textContent(), /Benar/);
+  assert.ok(await card2.locator(".solution").evaluate(el => el.classList.contains("show")), "solution shown after the correct answer");
+  // soal uraian: pembahasan + daftar periksa langkah dengan tautan materi
+  const card3 = pg.locator("#panel-latihan .question-card").nth(2);
+  await card3.locator("[data-latihan-reveal]").click();
+  assert.ok(await card3.locator(".study-checks li").count() >= 3, "structured question shows a step checklist");
   // tombol lanjut di bawah soal terakhir -> Makerspace, Latihan ditandai selesai
   assert.match(await pg.textContent("#progress-next-btn"), /Makerspace/);
   await pg.click("#progress-next-btn");

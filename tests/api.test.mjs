@@ -252,7 +252,18 @@ await test("tes sumatif: default = PDF test (48 marks), edit, publish, student d
   assert.equal((await api({ mode: "test_answer_detail", teacherToken: TT2, quizId: testId, studentId: S2 })).status, 404);
   const ov = await api({ mode: "teacher_overview", teacherToken: TT });
   assert.equal(ov.data.testAnswers.find(x => x.studentId === S2).total, 8);
+  const early = await api({ mode: "student_test_result", token: tok2 });
+  assert.equal(early.data.result, null); assert.equal(early.data.reason, "active", "results stay closed while the test runs");
   await api({ mode: "test_end", teacherToken: TT });
+  const fr = (await api({ mode: "student_test_result", token: tok2 })).data.result;
+  assert.equal(fr.total, 8); assert.equal(fr.max, 49); assert.equal(fr.gradedAll, false);
+  const fA2 = fr.items.find(x => x.key === "A2"), fB1a = fr.items.find(x => x.key === "B1.a"), fB1b = fr.items.find(x => x.key === "B1.b");
+  assert.equal(fA2.score, 1); assert.equal(fB1a.score, 2); assert.equal(fB1b.score, null, "ungraded essay part stays null");
+  assert.equal(fB1b.syl, "20.2"); assert.deepEqual(fB1b.refs, ["balancemath"], "unchanged default item carries its study reference");
+  assert.equal(fr.items.find(x => x.key === "A11").syl, null, "teacher-added item gets no reference");
+  const leak = JSON.stringify(fr);
+  assert.ok(!/"correct"|"explanation"|"options"|"stem"|Skor 1|Hukum III|hukum III/.test(leak), "no answer keys, explanations or rubric in student results");
+  assert.equal((await api({ mode: "student_test_result", token: tok1 })).data.result, null, "student without a submission sees nothing");
   assert.equal((await api({ mode: "session_sync", token: tok2, code: classCode })).data.activeTest, null);
   const rs = await api({ mode: "test_save", teacherToken: TT, topicId: MF, reset: true });
   assert.equal(rs.data.isDefault, true, "reset to default");
@@ -274,7 +285,7 @@ await test("AI: chat per student; simulate = group work with lock and group quot
   assert.equal((await api({ mode: "group_lock", token: tok1, deviceId: DEV_A, topicId: MF, section: "lab", action: "acquire" })).data.ok, true);
   const r = await aiStream({ mode: "simulate", token: tok1, deviceId: DEV_A, topicId: MF, prompt: "Buat simulasi F=BIL" });
   assert.ok(r.text.startsWith("<!DOCTYPE html>")); assert.ok(r.text.trim().endsWith("</html>"));
-  const sim = (await (await fetch(BASE + "/__mocklog")).json()).filter(l => l.model === "claude-opus-5-5").at(-1);
+  const sim = (await (await fetch(BASE + "/__mocklog")).json()).filter(l => l.model === (process.env.SIM_MODEL || "claude-sonnet-5")).at(-1);
   assert.equal(sim.thinking, undefined); assert.equal(sim.output_config.effort, "low"); assert.equal(sim.max_tokens, 32000);
   const ed = await aiStream({ mode: "edit", token: tok1, deviceId: DEV_A, topicId: MF, html: r.text, instruction: "ubah warna" });
   assert.ok(ed.text.includes("</html>"));
