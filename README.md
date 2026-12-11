@@ -34,6 +34,16 @@ Setiap guru hanya melihat siswa, kelompok, sesi, kuis, dan tes miliknya sendiri.
 - Guru bisa mengganti ketua dan melepas kunci perangkat bila ketua pindah perangkat.
 - **AI hanya di kelas.** Tutor Fisika, Makerspace, dan pemeriksaan data eksperimen oleh AI hanya berjalan saat siswa berada di sesi kelas yang aktif (diperiksa di server). Mode mandiri tidak memakai AI sama sekali, jadi kuota API tidak terpakai di luar kelas. Kode eksplorasi (validator) tetap bisa mencoba semua fitur, jadi jangan sebarkan kode itu.
 
+## Yang baru di V14 (revisi pasca-sidang tesis)
+
+Masukan Penguji 2: umpan balik jawaban siswa harus menunjukkan bagian materi yang spesifik perlu dipelajari ulang. Kode: `js/study-refs.js`, `lib/sumatif.js` (`SUMATIF_FEEDBACK`, `studentFeedback`), handler `student_test_result`.
+
+- **Setiap soal dipetakan ke subtopik silabus 9702 (20.1 sampai 20.5) dan ke slide Materi** (atau subbab Versi teks untuk konsep yang tidak ada di slide, yaitu gaya pada muatan bergerak dan induksi).
+- **Konfirmasi Materi dan Eksperimen:** jawaban salah tidak lagi menampilkan pembahasan yang membocorkan kunci. Siswa mendapat petunjuk tentang letak kekeliruan pada opsi yang ia pilih, lalu tautan "Pelajari ulang", misalnya "Pertemuan 2 · Slide 13 Kaidah tangan kiri Fleming (9702 §20.2)". Klik tautan menutup jendela soal, membuka tab Materi, dan langsung menuju slide tersebut. Pembahasan tampil setelah jawaban benar.
+- **Latihan Soal:** pilihan ganda yang salah memberi petunjuk dan tautan materi; kunci dan pembahasan baru terbuka setelah jawaban benar atau bila siswa menekan "Lihat pembahasan". Soal uraian menampilkan daftar periksa langkah (konversi satuan, sudut θ, sin atau cos, jumlah lilitan, dan sebagainya) dengan tautan ke slide terkait.
+- **Hasil Tes Sumatif untuk siswa (Menu → Hasil Tes Sumatif):** setelah guru mengakhiri tes, siswa melihat skor per butir, subtopik silabus tempat skor paling banyak hilang, dan tautan materi untuk setiap butir yang belum penuh. Kunci jawaban, pembahasan, dan rubrik tidak pernah dikirim ke siswa. Butir yang diedit atau ditambahkan guru tidak diberi rujukan supaya tidak menunjuk materi yang salah.
+- Pengujian: `tests/api.test.mjs` (hasil tertutup selama tes berjalan, tanpa kebocoran kunci) dan `tests/e2e.mjs` (petunjuk, tautan ke slide 13, pembahasan setelah benar, daftar periksa soal uraian).
+
 ## Yang baru di V13
 
 - **05 Presentation di Panel Guru.** Guru mengajar langsung dari panel memakai 31 slide Materi yang sama dengan siswa (progres slide guru terpisah). Catatan mengajar terbuka secara bawaan, ada tombol Layar penuh untuk proyektor, **Pena** (4 warna, coretan hilang saat pindah slide, pintasan P), **Kode kelas** besar di atas slide dari sesi aktif, dan **stopwatch** pelajaran. Alat tetap tersedia di layar penuh. Kode: `js/teacher-present.js`.
