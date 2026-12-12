@@ -28,6 +28,8 @@ async function newPage(viewport, opts) {
   const ctx = await browser.newContext({ viewport: viewport || { width: 1360, height: 900 }, acceptDownloads: true });
   // Tutorial interaktif dimatikan di uji alur; diuji tersendiri (opts.tour)
   if (!(opts && opts.tour)) await ctx.addInitScript(() => { try { localStorage.setItem("emergent.tour.disabled", "1"); } catch (e) { /* abaikan */ } });
+  // Jendela info juri BETC 2026 diuji tersendiri; tes lain mulai dengan jendela itu sudah ditutup.
+  if (!(opts && opts.betc)) await ctx.addInitScript(() => { try { sessionStorage.setItem("emergent.betc.seen", "1"); } catch (e) { /* abaikan */ } });
   const pg = await ctx.newPage();
   // CDN tidak bisa diakses dari lingkungan tes: MathJax dilayani dari node_modules
   // (versi sama dengan yang dimuat index.html), font Google diblokir (fallback).
@@ -957,6 +959,34 @@ await step("Interactive tutorial: only after sign-in (student & teacher), counte
   await ap.goto(BASE + "/admin.html"); await ap.waitForTimeout(1600);
   assert.equal(await ap.locator("#tour-modal, #tour-root, #tour-help-btn").count(), 0);
   await p.context().close(); await tp.context().close(); await ap.context().close();
+});
+await step("BETC 2026: judge sign-in info on first open (student gate + Teacher Panel)", async () => {
+  const jp = await newPage({ width: 1280, height: 860 }, { betc: true });
+  await jp.goto(BASE + "/");
+  await jp.waitForSelector("#betc-modal:not([hidden])");
+  const mt = await jp.textContent("#betc-modal");
+  assert.match(mt, /argy/); assert.match(mt, /825508/); assert.match(mt, /validator/); assert.match(mt, /12345678/);
+  await jp.screenshot({ path: path.join(SHOTS, "31-betc-modal.png") });
+  await jp.click("#betc-modal .modal-actions button");
+  assert.ok(await jp.isHidden("#betc-modal"));
+  assert.match(await jp.textContent("#betc-card"), /argy/, "card stays on the sign-in page");
+  await jp.click("#betc-fill-student");
+  await jp.waitForSelector("#gate-step-student-login:not([hidden])");
+  await jp.waitForFunction(() => document.getElementById("gate-login-name-input").value === "argy" && document.getElementById("gate-login-pin-input").value === "825508");
+  await jp.reload();
+  await jp.waitForSelector("#betc-card");
+  assert.equal(await jp.locator("#betc-modal").count(), 0, "modal shows once per browser session");
+  await jp.goto(BASE + "/teacher.html?betc=1");
+  await jp.waitForSelector("#betc-card");
+  await jp.waitForFunction(() => document.getElementById("teacher-username-input").value === "validator" && document.getElementById("teacher-password-input").value === "12345678");
+  await jp.screenshot({ path: path.join(SHOTS, "32-betc-teacher.png") });
+  await jp.setViewportSize({ width: 390, height: 844 });
+  await jp.goto(BASE + "/");
+  await jp.waitForSelector("#betc-card");
+  const wide = await jp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  assert.ok(!wide, "no horizontal scroll on phone");
+  await jp.screenshot({ path: path.join(SHOTS, "33-betc-phone.png"), fullPage: false });
+  await jp.context().close();
 });
 await step("no uncaught page errors", async () => {
   assert.deepEqual(pageErrors, []);
