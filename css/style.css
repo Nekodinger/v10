@@ -1394,3 +1394,20 @@ body.plan-open { overflow: hidden; }
   .study-result-table th:nth-child(2), .study-result-table td:nth-child(2) { width: 64px; }
   .latihan-showsol { margin: 8px 0 0; }
 }
+
+/* ---------- Info login juri BETC 2026 (js/betc-info.js) ---------- */
+.betc-card { margin: 0 0 18px; padding: 14px 16px; border: 1.5px solid var(--sun); background: #FFFBEF; border-radius: 14px; color: var(--body); }
+.betc-card h3 { margin: 2px 0 10px; font-size: 1.05rem; color: var(--navy); }
+.betc-eyebrow { margin: 0; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--warn); }
+.betc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 8px 0; }
+.betc-box { background: var(--white); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; align-content: start; }
+.betc-label { margin: 0; font-weight: 700; color: var(--navy); font-size: .9rem; }
+.betc-cred { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: .9rem; }
+.betc-cred dt { color: var(--muted); }
+.betc-cred dd { margin: 0; }
+.betc-cred code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .95rem; font-weight: 600; color: var(--navy); background: var(--indigo-mist); padding: 1px 6px; border-radius: 6px; user-select: all; }
+.betc-box .btn { justify-self: start; text-align: center; }
+.betc-how summary { cursor: pointer; font-weight: 600; color: var(--indigo-ink); font-size: .88rem; }
+.betc-steps { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: .9rem; }
+.betc-card-teacher { margin: 10px 0 14px; display: grid; gap: 8px; }
+#betc-modal .betc-steps { margin-bottom: 6px; }
